@@ -1,122 +1,145 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+import 'api/candidate_api.dart';
+import 'api/client.dart';
+import 'api/session.dart';
+import 'screens/auth_screen.dart';
+import 'screens/home.dart';
+import 'ui/components.dart';
+import 'ui/theme.dart';
 
 void main() {
-  runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  // This widget is the root of your application.
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final url = ApiClient.configuredUrl();
+    final session = SessionController(
+      ApiClient(url, http.Client()),
+      const FlutterSecureStorage(),
     );
+    runApp(PrumoApp(session: session));
+    unawaited(session.restore());
+  } on ApiException catch (error) {
+    runApp(PrumoApp(configurationError: error));
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class PrumoApp extends StatelessWidget {
+  const PrumoApp({super.key, this.session, this.configurationError});
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+  final SessionController? session;
+  final ApiException? configurationError;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Prumo',
+    debugShowCheckedModeBanner: false,
+    theme: prumoTheme(Brightness.light),
+    darkTheme: prumoTheme(Brightness.dark),
+    locale: const Locale('pt', 'BR'),
+    supportedLocales: const [Locale('pt', 'BR')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    home: session == null
+        ? Scaffold(
+            appBar: AppBar(title: const Text('Prumo')),
+            body: ContentScroll(
+              children: [FailureNotice(error: configurationError!)],
             ),
-          ],
+          )
+        : _SessionGate(session: session!),
+  );
+}
+
+class _SessionGate extends StatelessWidget {
+  const _SessionGate({required this.session});
+
+  final SessionController session;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      if (session.restoring) {
+        return const Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BrandMark(size: 68),
+                Loading(label: 'Restaurando sessão'),
+              ],
+            ),
+          ),
+        );
+      }
+      final error = session.restoreError;
+      if (error != null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Prumo')),
+          body: ContentScroll(
+            children: [
+              Notice(
+                icon: Icons.cloud_off_outlined,
+                title: 'A sessão não pôde ser restaurada',
+                description: error,
+                action: FilledButton(
+                  onPressed: session.restore,
+                  child: const Text('Tentar novamente'),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await session.forgetSession();
+                  } catch (error) {
+                    if (context.mounted) {
+                      showMessage(context, errorMessage(error));
+                    }
+                  }
+                },
+                child: const Text('Entrar com outra conta'),
+              ),
+            ],
+          ),
+        );
+      }
+      if (session.signedIn) {
+        return _SignedIn(
+          key: ValueKey(session.subject),
+          api: CandidateApi(session),
+        );
+      }
+      return AuthScreen(session: session);
+    },
+  );
+}
+
+class _SignedIn extends StatefulWidget {
+  const _SignedIn({super.key, required this.api});
+
+  final CandidateApi api;
+
+  @override
+  State<_SignedIn> createState() => _SignedInState();
+}
+
+class _SignedInState extends State<_SignedIn> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    child: NavigatorPopHandler<Object?>(
+      onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+      child: Navigator(
+        key: _navigator,
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => HomeScreen(api: widget.api),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
-    );
-  }
+    ),
+  );
 }

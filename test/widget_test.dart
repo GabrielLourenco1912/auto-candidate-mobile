@@ -1,30 +1,154 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:mobile/api/client.dart';
+import 'package:mobile/api/session.dart';
 import 'package:mobile/main.dart';
 
+http.Response _reply(Object? data, {int status = 200}) => http.Response(
+  jsonEncode({'data': data}),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+Map<String, Object?> _tokens() => {
+  'token': 'access',
+  'refreshToken': 'refresh',
+  'subject': 'account',
+  'expiresAt': DateTime.now()
+      .add(const Duration(minutes: 15))
+      .toIso8601String(),
+};
+
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  final baseUrl = Uri.parse('https://prumo.test');
+  const storage = FlutterSecureStorage();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets(
+    'Mobile login confirms an emailed code and loads the account jobs',
+    (tester) async {
+      final client = MockClient((request) async {
+        expect(request.headers['X-Client-Type'], 'MOBILE');
+        switch (request.url.path) {
+          case '/api/auth/login':
+            expect(jsonDecode(request.body), {
+              'email': 'ana@example.test',
+              'password': 'senha-forte',
+            });
+            return _reply({
+              'challengeId': 'challenge',
+              'maskedEmail': 'a***@example.test',
+              'expiresAt': DateTime.now()
+                  .add(const Duration(minutes: 5))
+                  .toIso8601String(),
+            }, status: 202);
+          case '/api/auth/challenge/verify':
+            expect(jsonDecode(request.body), {
+              'challengeId': 'challenge',
+              'code': '638271',
+            });
+            return _reply(_tokens());
+          case '/api/vagas':
+            expect(request.headers['Authorization'], 'Bearer access');
+            return _reply({
+              'itens': [],
+              'total': 0,
+              'pagina': 0,
+              'tamanho': 20,
+            });
+          default:
+            throw StateError('Unexpected route: ${request.url.path}');
+        }
+      });
+      final session = SessionController(ApiClient(baseUrl, client), storage);
+      await session.restore();
+      await tester.pumpWidget(PrumoApp(session: session));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'ana@example.test',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'senha-forte');
+      await tester.tap(find.text('Entrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confira seu e-mail'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '638271');
+      await tester.tap(find.text('Confirmar código'));
+      await tester.pumpAndSettle();
+      expect(find.text('Suas vagas salvas aparecem aqui'), findsOneWidget);
+      expect(await storage.read(key: 'prumo.refresh.$baseUrl'), 'refresh');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Long job content fits compact dark and wide light layouts', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'prumo.refresh.$baseUrl': 'saved',
+    });
+    final session = SessionController(
+      ApiClient(
+        baseUrl,
+        MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/auth/refresh':
+              return _reply(_tokens());
+            case '/api/vagas':
+              return _reply({
+                'itens': [
+                  {
+                    'id': '01JOB',
+                    'id_curriculo_indicado': '01RESUME',
+                    'cargo':
+                        'Engenheira de Software Backend Sênior para Plataformas de Dados e Integrações',
+                    'empresa':
+                        'Cooperativa de Tecnologia e Serviços Financeiros',
+                    'url_origem': 'https://example.test/vaga',
+                    'publicada_em': '2026-11-24',
+                    'endereco': 'Belo Horizonte - MG',
+                    'modalidade': 'HIBRIDO',
+                    'descricao': 'Desenvolva serviços Java e integrações.',
+                    'score_compatibilidade': 94,
+                    'score_chance_entrevista': 63,
+                  },
+                ],
+                'total': 1,
+                'pagina': 0,
+                'tamanho': 20,
+              });
+            default:
+              throw StateError('Unexpected route: ${request.url.path}');
+          }
+        }),
+      ),
+      storage,
+    );
+    await session.restore();
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+    await tester.pumpWidget(PrumoApp(session: session));
+    await tester.pumpAndSettle();
+    expect(find.text('Belo Horizonte - MG'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(1024, 760);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.text('Compatibilidade 94/100'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
