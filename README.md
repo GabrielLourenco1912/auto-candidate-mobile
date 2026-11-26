@@ -29,7 +29,7 @@ Em builds fora do modo debug, defina `API_BASE_URL` com a URL HTTPS da API. O AP
 ## Fluxos
 
 - **Acesso** com cadastro, senha, código por e-mail e recuperação. O app guarda o refresh token em armazenamento seguro e mantém o JWT de acesso em memória.
-- **Vagas** com filtros, inclusão em lote, edição e exclusão. Os dois scores aparecem na listagem e o detalhe abre o currículo indicado e a fonte.
+- **Vagas** com filtros, inclusão em lote, edição e exclusão. Informe a plataforma de origem e o link do anúncio ao cadastrar. A origem aparece na lista e no detalhe, permite filtrar pelo nome da plataforma e pode ser preenchida na edição de vagas antigas. Os dois scores aparecem na listagem e o detalhe abre o currículo indicado e o anúncio original.
 - **Currículos** com upload de um PDF pronto, edição de metadados, substituição do arquivo, download e compartilhamento pelo Android.
 - **Perfil e conta** com os seis tipos de item, vínculo de habilidades por experiência, edição de nome, logout e gestão da API Key.
 

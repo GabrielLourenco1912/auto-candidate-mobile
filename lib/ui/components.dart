@@ -303,7 +303,12 @@ class ResourceScreen<T> extends StatefulWidget {
 class _ResourceScreenState<T> extends State<ResourceScreen<T>> {
   late Future<T> _resource = widget.load();
 
-  void _reload() => setState(() => _resource = widget.load());
+  void _reload() {
+    final resource = widget.load();
+    setState(() {
+      _resource = resource;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(

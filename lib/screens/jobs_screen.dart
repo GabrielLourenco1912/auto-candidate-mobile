@@ -10,6 +10,8 @@ import '../ui/paged_feed.dart';
 import '../ui/theme.dart';
 import 'resumes_screen.dart';
 
+const _sourcePlatformLimit = 150;
+
 class JobsScreen extends StatefulWidget {
   const JobsScreen({super.key, required this.api, required this.showResumes});
 
@@ -175,6 +177,11 @@ class _JobTile extends StatelessWidget {
             spacing: 10,
             runSpacing: 5,
             children: [
+              Text(
+                'Origem · ${job.sourcePlatform ?? 'Desconhecida'}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               if (job.mode case final mode?) Text(mode.label),
               if (nonEmpty(job.location) case final location?) Text(location),
               Text(
@@ -290,6 +297,7 @@ class JobDetails extends StatelessWidget {
           spacing: 14,
           runSpacing: 4,
           children: [
+            Text('Origem · ${job.sourcePlatform ?? 'Desconhecida'}'),
             if (job.mode case final mode?) Text(mode.label),
             if (nonEmpty(job.location) case final location?) Text(location),
             if (job.closed) const Text('Encerrada'),
@@ -457,6 +465,7 @@ class _JobEditorState extends State<JobEditor> {
   late final _fields = <String, TextEditingController>{
     'cargo': TextEditingController(text: widget.job?.title),
     'empresa': TextEditingController(text: widget.job?.company),
+    'origem': TextEditingController(text: widget.job?.sourcePlatform),
     'url_origem': TextEditingController(text: widget.job?.sourceUrl),
     'endereco': TextEditingController(text: widget.job?.location),
     'descricao': TextEditingController(text: widget.job?.description),
@@ -515,6 +524,7 @@ class _JobEditorState extends State<JobEditor> {
     return {
       'cargo': _value('cargo'),
       'empresa': _value('empresa'),
+      'origem': _value('origem'),
       'url_origem': _value('url_origem'),
       'endereco': _normalizedLocation(_value('endereco')),
       'publicada_em': isoDate(_published),
@@ -599,7 +609,7 @@ class _JobEditorState extends State<JobEditor> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(draft['cargo'] as String),
-                  subtitle: Text(draft['empresa'] as String),
+                  subtitle: Text('${draft['empresa']} · ${draft['origem']}'),
                   trailing: IconButton(
                     tooltip: 'Remover vaga do lote',
                     onPressed: () => setState(() => _drafts.removeAt(index)),
@@ -611,6 +621,13 @@ class _JobEditorState extends State<JobEditor> {
     fields: [
       _text('cargo', 'Cargo', 150, required: true),
       _text('empresa', 'Empresa', 150, required: true),
+      _text(
+        'origem',
+        'Plataforma de origem',
+        _sourcePlatformLimit,
+        required: widget.job == null,
+        hint: 'Gupy ou LinkedIn',
+      ),
       _text(
         'url_origem',
         'Link do anúncio',
@@ -740,6 +757,7 @@ class _FiltersEditor extends StatefulWidget {
 }
 
 class _FiltersEditorState extends State<_FiltersEditor> {
+  late final _source = TextEditingController(text: widget.filters['origem']);
   late final _address = TextEditingController(text: widget.filters['endereco']);
   late final _fit = TextEditingController(
     text: widget.filters['compatibilidade_minima'],
@@ -762,6 +780,7 @@ class _FiltersEditorState extends State<_FiltersEditor> {
 
   @override
   void dispose() {
+    _source.dispose();
     _address.dispose();
     _fit.dispose();
     _interview.dispose();
@@ -780,6 +799,7 @@ class _FiltersEditorState extends State<_FiltersEditor> {
       'Confira o intervalo de encerramento.',
     );
     widget.onApply({
+      'origem': ?nonEmpty(_source.text),
       'endereco': ?_normalizedLocation(nonEmpty(_address.text)),
       if (_mode.isNotEmpty) 'modalidade': _mode,
       if (_open.isNotEmpty) 'aberta': _open,
@@ -795,6 +815,12 @@ class _FiltersEditorState extends State<_FiltersEditor> {
     saveLabel: 'Aplicar filtros',
     onSave: () async => _apply(),
     fields: [
+      InputField(
+        label: 'Plataforma de origem',
+        controller: _source,
+        hint: 'Nome completo da plataforma',
+        limit: _sourcePlatformLimit,
+      ),
       _modeSelect(_mode, (mode) => _mode = mode, filter: true),
       InputField(
         label: 'Endereço',

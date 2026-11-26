@@ -76,8 +76,13 @@ void main() {
       const draft = {
         'cargo': 'Desenvolvedora Java',
         'id_curriculo_indicado': 'resume',
+        'origem': 'Gupy',
       };
-      const filter = {'endereco': 'São Paulo - SP', 'modalidade': 'HIBRIDO'};
+      const filter = {
+        'endereco': 'São Paulo - SP',
+        'modalidade': 'HIBRIDO',
+        'origem': 'Gupy',
+      };
       final api = ApiClient(
         url,
         MockClient((request) async {

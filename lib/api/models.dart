@@ -146,6 +146,7 @@ class Job {
       resumeId = json['id_curriculo_indicado'] as String,
       title = json['cargo'] as String,
       company = json['empresa'] as String,
+      sourcePlatform = json['origem'] as String?,
       sourceUrl = json['url_origem'] as String,
       published = DateTime.parse(json['publicada_em'] as String),
       closes = parseDate(json['encerra_em']),
@@ -161,6 +162,7 @@ class Job {
   final String resumeId;
   final String title;
   final String company;
+  final String? sourcePlatform;
   final String sourceUrl;
   final DateTime published;
   final DateTime? closes;

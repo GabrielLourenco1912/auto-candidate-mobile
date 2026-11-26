@@ -91,6 +91,8 @@ void main() {
   testWidgets('Long job content fits compact dark and wide light layouts', (
     tester,
   ) async {
+    const platform =
+        'Portal de Carreiras da Cooperativa de Tecnologia e Serviços Financeiros';
     FlutterSecureStorage.setMockInitialValues({
       'prumo.refresh.$baseUrl': 'saved',
     });
@@ -111,6 +113,7 @@ void main() {
                         'Engenheira de Software Backend Sênior para Plataformas de Dados e Integrações',
                     'empresa':
                         'Cooperativa de Tecnologia e Serviços Financeiros',
+                    'origem': platform,
                     'url_origem': 'https://example.test/vaga',
                     'publicada_em': '2026-11-24',
                     'endereco': 'Belo Horizonte - MG',
@@ -140,6 +143,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.7;
     await tester.pumpWidget(PrumoApp(session: session));
     await tester.pumpAndSettle();
+    expect(find.text('Origem · $platform'), findsOneWidget);
     expect(find.text('Belo Horizonte - MG'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -150,5 +154,96 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('Compatibilidade 94/100'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('An older job can be edited and filtered by origin', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'prumo.refresh.$baseUrl': 'saved',
+    });
+    final job = <String, Object?>{
+      'id': '01JOB',
+      'id_curriculo_indicado': '01RESUME',
+      'cargo': 'Engenheira Java',
+      'empresa': 'Acme',
+      'url_origem': 'https://example.test/vaga',
+      'publicada_em': '2026-11-24',
+      'descricao': 'Desenvolva serviços Java.',
+    };
+    String? originFilter;
+    final session = SessionController(
+      ApiClient(
+        baseUrl,
+        MockClient((request) async {
+          switch (request.url.path) {
+            case '/api/auth/refresh':
+              return _reply(_tokens());
+            case '/api/vagas':
+              originFilter = request.url.queryParameters['origem'];
+              return _reply({
+                'itens': [job],
+                'total': 1,
+                'pagina': 0,
+                'tamanho': 20,
+              });
+            case '/api/vagas/01JOB':
+              if (request.method == 'PATCH') {
+                final body = jsonDecode(request.body) as Json;
+                expect(body['origem'], 'LinkedIn');
+                expect(body['url_origem'], job['url_origem']);
+                job['origem'] = body['origem'];
+              }
+              return _reply(job);
+            case '/api/curriculos/01RESUME':
+              return _reply({
+                'id': '01RESUME',
+                'nome_arquivo': 'cv.pdf',
+                'objetivo': 'Engenharia Java',
+                'descricao': 'Currículo técnico',
+                'criado_em': '2026-11-24T12:00:00Z',
+              });
+            default:
+              throw StateError('Unexpected route: ${request.url.path}');
+          }
+        }),
+      ),
+      storage,
+    );
+    await session.restore();
+    await tester.pumpWidget(PrumoApp(session: session));
+    await tester.pumpAndSettle();
+    expect(find.text('Origem · Desconhecida'), findsOneWidget);
+
+    await tester.tap(find.text('Engenheira Java'));
+    await tester.pumpAndSettle();
+    final edit = find.text('Editar vaga');
+    await tester.scrollUntilVisible(
+      edit,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final source = find.widgetWithText(TextFormField, 'Plataforma de origem');
+    await tester.enterText(source, '  LinkedIn  ');
+    final save = find.text('Salvar vaga');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Origem · LinkedIn'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.enterText(source, 'linkedin');
+    final apply = find.text('Aplicar filtros');
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(originFilter, 'linkedin');
+    expect(find.text('Filtros (1)'), findsOneWidget);
+    expect(find.text('Origem · LinkedIn'), findsOneWidget);
   });
 }
