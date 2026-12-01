@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mobile/api/candidate_api.dart';
 import 'package:mobile/api/client.dart';
+import 'package:mobile/api/models.dart';
 import 'package:mobile/api/session.dart';
 
 http.Response _reply(Object? value, [int status = 200]) =>
@@ -71,12 +72,13 @@ void main() {
   });
 
   test(
-    'Jobs use a JSON array on creation and preserve filters on paging',
+    'Jobs use a JSON array on creation and preserve filters and order on paging',
     () async {
       const draft = {
         'cargo': 'Desenvolvedora Java',
         'id_curriculo_indicado': 'resume',
         'origem': 'Gupy',
+        'candidatado_em': '2026-11-28',
       };
       const filter = {
         'endereco': 'São Paulo - SP',
@@ -95,7 +97,11 @@ void main() {
             expect(jsonDecode(utf8.decode(request.bodyBytes)), [draft, draft]);
             return _reply([], 201);
           }
-          expect(request.url.queryParameters, {'pagina': '1', ...filter});
+          expect(request.url.queryParameters, {
+            'pagina': '1',
+            ...filter,
+            'ordem': 'COMPATIBILIDADE',
+          });
           return _reply({'itens': [], 'total': 0, 'pagina': 1, 'tamanho': 20});
         }),
       );
@@ -103,7 +109,12 @@ void main() {
       await session.restore();
       final candidate = CandidateApi(session);
       await candidate.createJobs([draft, draft]);
-      expect((await candidate.jobs(1, filter)).total, 0);
+      final page = await candidate.jobs(
+        1,
+        filter,
+        order: JobOrder.compatibility,
+      );
+      expect(page.total, 0);
     },
   );
 

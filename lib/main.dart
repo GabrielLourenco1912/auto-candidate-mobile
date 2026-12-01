@@ -28,11 +28,62 @@ void main() {
   }
 }
 
-class PrumoApp extends StatelessWidget {
+class PrumoApp extends StatefulWidget {
   const PrumoApp({super.key, this.session, this.configurationError});
 
   final SessionController? session;
   final ApiException? configurationError;
+
+  @override
+  State<PrumoApp> createState() => _PrumoAppState();
+}
+
+class _PrumoAppState extends State<PrumoApp> {
+  static const _storage = FlutterSecureStorage();
+  static const _themeKey = 'prumo.theme';
+
+  ThemeMode _themeMode = ThemeMode.system;
+  Future<void> _themeWrite = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreTheme());
+  }
+
+  Future<void> _restoreTheme() async {
+    try {
+      final mode = switch (await _storage.read(key: _themeKey)) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+      if (mounted && _themeMode == ThemeMode.system && mode != _themeMode) {
+        setState(() => _themeMode = mode);
+      }
+    } catch (_) {
+      // A configuração do dispositivo serve como padrão.
+    }
+  }
+
+  void _toggleTheme() {
+    final isDark = switch (_themeMode) {
+      ThemeMode.light => false,
+      ThemeMode.dark => true,
+      ThemeMode.system =>
+        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark,
+    };
+    final mode = isDark ? ThemeMode.light : ThemeMode.dark;
+    setState(() => _themeMode = mode);
+    _themeWrite = _themeWrite.then((_) async {
+      try {
+        await _storage.write(key: _themeKey, value: mode.name);
+      } catch (_) {
+        // O tema selecionado já foi aplicado ao app.
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -40,24 +91,29 @@ class PrumoApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: prumoTheme(Brightness.light),
     darkTheme: prumoTheme(Brightness.dark),
+    themeMode: _themeMode,
     locale: const Locale('pt', 'BR'),
     supportedLocales: const [Locale('pt', 'BR')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: session == null
+    home: widget.session == null
         ? Scaffold(
-            appBar: AppBar(title: const Text('Prumo')),
+            appBar: AppBar(
+              title: const Text('Prumo'),
+              actions: [ThemeToggleButton(onPressed: _toggleTheme)],
+            ),
             body: ContentScroll(
-              children: [FailureNotice(error: configurationError!)],
+              children: [FailureNotice(error: widget.configurationError!)],
             ),
           )
-        : _SessionGate(session: session!),
+        : _SessionGate(session: widget.session!, onToggleTheme: _toggleTheme),
   );
 }
 
 class _SessionGate extends StatelessWidget {
-  const _SessionGate({required this.session});
+  const _SessionGate({required this.session, required this.onToggleTheme});
 
   final SessionController session;
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -79,7 +135,10 @@ class _SessionGate extends StatelessWidget {
       final error = session.restoreError;
       if (error != null) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Prumo')),
+          appBar: AppBar(
+            title: const Text('Prumo'),
+            actions: [ThemeToggleButton(onPressed: onToggleTheme)],
+          ),
           body: ContentScroll(
             children: [
               Notice(
@@ -111,17 +170,19 @@ class _SessionGate extends StatelessWidget {
         return _SignedIn(
           key: ValueKey(session.subject),
           api: CandidateApi(session),
+          onToggleTheme: onToggleTheme,
         );
       }
-      return AuthScreen(session: session);
+      return AuthScreen(session: session, onToggleTheme: onToggleTheme);
     },
   );
 }
 
 class _SignedIn extends StatefulWidget {
-  const _SignedIn({super.key, required this.api});
+  const _SignedIn({super.key, required this.api, required this.onToggleTheme});
 
   final CandidateApi api;
+  final VoidCallback onToggleTheme;
 
   @override
   State<_SignedIn> createState() => _SignedInState();
@@ -137,7 +198,8 @@ class _SignedInState extends State<_SignedIn> {
       child: Navigator(
         key: _navigator,
         onGenerateRoute: (_) => MaterialPageRoute<void>(
-          builder: (_) => HomeScreen(api: widget.api),
+          builder: (_) =>
+              HomeScreen(api: widget.api, onToggleTheme: widget.onToggleTheme),
         ),
       ),
     ),

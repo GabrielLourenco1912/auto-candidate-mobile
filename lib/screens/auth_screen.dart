@@ -13,9 +13,14 @@ import '../ui/theme.dart';
 enum _AuthMode { login, register, recover }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.session});
+  const AuthScreen({
+    super.key,
+    required this.session,
+    required this.onToggleTheme,
+  });
 
   final SessionController session;
+  final VoidCallback onToggleTheme;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -312,7 +317,10 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
               );
-              final brand = _AuthBrand(compact: challenge != null || !isLogin);
+              final brand = _AuthBrand(
+                compact: challenge != null || !isLogin,
+                onToggleTheme: widget.onToggleTheme,
+              );
               return Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: wide ? 920 : 460),
@@ -349,9 +357,10 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class _AuthBrand extends StatelessWidget {
-  const _AuthBrand({required this.compact});
+  const _AuthBrand({required this.compact, required this.onToggleTheme});
 
   final bool compact;
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +385,10 @@ class _AuthBrand extends StatelessWidget {
                     color: brandPaper,
                   ),
                 ),
+              ),
+              ThemeToggleButton(
+                onPressed: onToggleTheme,
+                foregroundColor: brandPaper,
               ),
             ],
           ),

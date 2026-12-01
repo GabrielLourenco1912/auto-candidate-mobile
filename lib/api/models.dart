@@ -140,6 +140,16 @@ enum WorkMode {
       code == null ? null : values.firstWhere((mode) => mode.code == code);
 }
 
+enum JobOrder {
+  published('PUBLICADA_EM', 'Data de publicação (decrescente)'),
+  compatibility('COMPATIBILIDADE', 'Compatibilidade (decrescente)');
+
+  const JobOrder(this.code, this.label);
+
+  final String code;
+  final String label;
+}
+
 class Job {
   Job.fromJson(Json json)
     : id = json['id'] as String,
@@ -150,6 +160,7 @@ class Job {
       sourceUrl = json['url_origem'] as String,
       published = DateTime.parse(json['publicada_em'] as String),
       closes = parseDate(json['encerra_em']),
+      applied = parseDate(json['candidatado_em']),
       location = json['endereco'] as String?,
       mode = WorkMode.parse(json['modalidade'] as String?),
       description = json['descricao'] as String,
@@ -166,6 +177,7 @@ class Job {
   final String sourceUrl;
   final DateTime published;
   final DateTime? closes;
+  final DateTime? applied;
   final String? location;
   final WorkMode? mode;
   final String description;
@@ -177,6 +189,21 @@ class Job {
     final now = DateTime.now();
     return closes?.isBefore(DateTime(now.year, now.month, now.day)) ?? false;
   }
+}
+
+class JobSummary {
+  JobSummary.fromJson(Json json)
+    : total = json['total_vagas'] as int,
+      applications = json['total_candidaturas'] as int,
+      recentApplications = json['candidaturas_ultimos_sete_dias'] as int,
+      openWithoutApplication = json['vagas_abertas_sem_candidatura'] as int,
+      averageFit = (json['compatibilidade_media'] as num?)?.toDouble();
+
+  final int total;
+  final int applications;
+  final int recentApplications;
+  final int openWithoutApplication;
+  final double? averageFit;
 }
 
 DateTime? parseDate(Object? value) =>

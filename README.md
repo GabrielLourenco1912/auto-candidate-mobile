@@ -1,6 +1,6 @@
 # Prumo
 
-Aplicativo Android para comparar vagas, manter um perfil profissional e armazenar currículos em PDF. A vaga indica um currículo e abre o anúncio original para envio manual.
+Aplicativo Android para comparar vagas, acompanhar candidaturas, manter um perfil profissional e armazenar currículos em PDF. A vaga indica um currículo e abre o anúncio original para envio manual.
 
 ## Executar
 
@@ -29,13 +29,18 @@ Em builds fora do modo debug, defina `API_BASE_URL` com a URL HTTPS da API. O AP
 ## Fluxos
 
 - **Acesso** com cadastro, senha, código por e-mail e recuperação. O app guarda o refresh token em armazenamento seguro e mantém o JWT de acesso em memória.
+- **Início** mostra o total de vagas salvas, o total e a proporção de vagas com candidatura, as candidaturas dos últimos 7 dias, as vagas abertas sem candidatura e a compatibilidade média. Volte à aba ou puxe para baixo para atualizar os indicadores da conta.
 - **Vagas** com filtros, inclusão em lote, edição e exclusão. Informe a plataforma de origem e o link do anúncio ao cadastrar. A origem aparece na lista e no detalhe, permite filtrar pelo nome da plataforma e pode ser preenchida na edição de vagas antigas. Os dois scores aparecem na listagem e o detalhe abre o currículo indicado e o anúncio original.
+- **Candidaturas** podem ser registradas pelo botão **Registrar candidatura** no detalhe da vaga. Confira a data sugerida ou escolha outra e toque em **Salvar candidatura**. Use **Editar candidatura** para corrigir a data ou limpe o campo e salve para remover o registro. A data também pode ser preenchida ao cadastrar ou editar uma vaga.
+- **Filtros e ordenação** ficam lado a lado na lista de vagas. Filtre por candidaturas registradas, vagas sem candidatura ou um intervalo de datas. Em **Ordenar**, escolha entre data de publicação da mais recente à mais antiga, que é o padrão no app, ou compatibilidade do maior ao menor score, com vagas sem score no fim.
 - **Currículos** com upload de um PDF pronto, edição de metadados, substituição do arquivo, download e compartilhamento pelo Android.
 - **Perfil e conta** com os seis tipos de item, vínculo de habilidades por experiência, edição de nome, logout e gestão da API Key.
 
 O cliente usa as rotas REST da aplicação. [Contratos da API](../docs/arquitetura-backend.md)
 
 ## Identidade
+
+Use o botão de sol ou lua na tela de acesso ou na barra superior para alternar entre o tema claro e o escuro. O app acompanha o tema do dispositivo até a primeira escolha e guarda a preferência no dispositivo.
 
 Prumo usa verde-petróleo, porcelana e lima. O símbolo gerado com o ImageGen integrado combina uma folha de currículo com uma seta de progresso. O recurso do launcher inclui camadas adaptativas e monocromáticas, além dos PNGs por densidade. [Símbolo](assets/brand/prumo-mark.png) · [Ícone adaptativo](android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml)
 

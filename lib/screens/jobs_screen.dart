@@ -23,9 +23,14 @@ class JobsScreen extends StatefulWidget {
 }
 
 class _JobsScreenState extends State<JobsScreen> {
+  static final _toolbarButtonStyle = OutlinedButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+  );
+
   Map<String, String> _filters = {};
+  JobOrder _order = JobOrder.published;
   late final _feed = PagedFeedController<Job>(
-    (page) => widget.api.jobs(page, _filters),
+    (page) => widget.api.jobs(page, _filters, order: _order),
   );
 
   @override
@@ -42,6 +47,12 @@ class _JobsScreenState extends State<JobsScreen> {
 
   void _apply(Map<String, String> filters) {
     setState(() => _filters = filters);
+    _feed.refresh(clear: true);
+  }
+
+  void _sort(JobOrder order) {
+    if (order == _order) return;
+    setState(() => _order = order);
     _feed.refresh(clear: true);
   }
 
@@ -67,11 +78,10 @@ class _JobsScreenState extends State<JobsScreen> {
       children: [
         PageHeading(
           title: 'Vagas',
-          description: switch (total) {
-            null || 0 => 'Em ordem de compatibilidade',
-            1 => '1 vaga salva',
-            _ => '$total vagas · por compatibilidade',
-          },
+          description: [
+            if (total != null) total == 1 ? '1 vaga salva' : '$total vagas',
+            _order.label,
+          ].join(' · '),
         ),
         const SizedBox(height: 14),
         Wrap(
@@ -84,15 +94,58 @@ class _JobsScreenState extends State<JobsScreen> {
               icon: const Icon(Icons.add),
               label: const Text('Nova vaga'),
             ),
-            OutlinedButton.icon(
-              onPressed: () => openPage<bool>(
-                context,
-                _FiltersEditor(filters: _filters, onApply: _apply),
-              ),
-              icon: const Icon(Icons.tune, size: 18),
-              label: Text(
-                _filters.isEmpty ? 'Filtros' : 'Filtros (${_filters.length})',
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  style: _toolbarButtonStyle,
+                  onPressed: () => openPage<bool>(
+                    context,
+                    _FiltersEditor(filters: _filters, onApply: _apply),
+                  ),
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: Text(
+                    _filters.isEmpty
+                        ? 'Filtros'
+                        : 'Filtros (${_filters.length})',
+                  ),
+                ),
+                MenuAnchor(
+                  alignmentOffset: const Offset(0, 4),
+                  reservedPadding: const EdgeInsets.all(8),
+                  crossAxisUnconstrained: false,
+                  style: MenuStyle(
+                    shape: WidgetStatePropertyAll(
+                      RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    side: WidgetStatePropertyAll(
+                      BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                  ),
+                  menuChildren: [
+                    for (final order in JobOrder.values)
+                      RadioMenuButton<JobOrder>(
+                        value: order,
+                        groupValue: _order,
+                        onChanged: (_) => _sort(order),
+                        child: Text(order.label),
+                      ),
+                  ],
+                  builder: (context, controller, child) => OutlinedButton.icon(
+                    style: _toolbarButtonStyle,
+                    onPressed: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
+                    icon: const Icon(Icons.sort, size: 18),
+                    label: const Text('Ordenar'),
+                  ),
+                ),
+              ],
             ),
             if (_filters.isNotEmpty)
               TextButton(
@@ -189,6 +242,13 @@ class _JobTile extends StatelessWidget {
                     ? 'Encerrada'
                     : 'Publicada em ${formatDate(context, job.published)}',
               ),
+              if (job.applied case final date?)
+                Text(
+                  'Candidatura em ${formatDate(context, date)}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
             ],
           ),
           if (job.fit != null || job.interview != null) ...[
@@ -285,6 +345,18 @@ class JobDetails extends StatelessWidget {
     }
   }
 
+  Future<void> _editApplication(
+    BuildContext context,
+    Job job,
+    VoidCallback reload,
+  ) async {
+    final saved = await openPage<bool>(
+      context,
+      _ApplicationEditor(api: api, job: job),
+    );
+    if (saved == true && context.mounted) reload();
+  }
+
   @override
   Widget build(BuildContext context) => ResourceScreen<Job>(
     title: 'Oportunidade',
@@ -313,6 +385,15 @@ class JobDetails extends StatelessWidget {
           icon: const Icon(Icons.open_in_new),
           label: const Text('Abrir anúncio original'),
         ),
+        TextButton.icon(
+          onPressed: () => _editApplication(context, job, reload),
+          icon: const Icon(Icons.event_available_outlined),
+          label: Text(
+            job.applied == null
+                ? 'Registrar candidatura'
+                : 'Editar candidatura',
+          ),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => openPage<void>(
@@ -330,6 +411,12 @@ class JobDetails extends StatelessWidget {
           job.closes == null
               ? 'Sem prazo de encerramento informado'
               : 'Encerramento · ${formatDate(context, job.closes!)}',
+        ),
+        const SizedBox(height: 4),
+        Text(
+          job.applied == null
+              ? 'Sem candidatura registrada'
+              : 'Candidatura · ${formatDate(context, job.applied!)}',
         ),
         const SizedBox(height: 18),
         const SectionTitle('Descrição'),
@@ -377,6 +464,41 @@ class JobDetails extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _ApplicationEditor extends StatefulWidget {
+  const _ApplicationEditor({required this.api, required this.job});
+
+  final CandidateApi api;
+  final Job job;
+
+  @override
+  State<_ApplicationEditor> createState() => _ApplicationEditorState();
+}
+
+class _ApplicationEditorState extends State<_ApplicationEditor> {
+  late DateTime? _date =
+      widget.job.applied ?? DateUtils.dateOnly(DateTime.now());
+
+  @override
+  Widget build(BuildContext context) {
+    final isNew = widget.job.applied == null;
+    return EditorPage(
+      title: isNew ? 'Registrar candidatura' : 'Editar candidatura',
+      saveLabel: 'Salvar candidatura',
+      onSave: () => widget.api.updateJob(widget.job.id, {
+        'candidatado_em': isoDate(_date),
+      }),
+      fields: [
+        DateInput(
+          label: 'Data da candidatura',
+          value: _date,
+          required: isNew,
+          onChanged: (date) => setState(() => _date = date),
+        ),
+      ],
+    );
+  }
 }
 
 class _ScoreBoard extends StatelessWidget {
@@ -481,6 +603,7 @@ class _JobEditorState extends State<JobEditor> {
   };
   late DateTime? _published = widget.job?.published;
   late DateTime? _closes = widget.job?.closes;
+  late DateTime? _applied = widget.job?.applied;
   late String _mode = widget.job?.mode?.code ?? '';
   late String? _resumeId = widget.job?.resumeId;
   String? _resumeLabel;
@@ -529,6 +652,8 @@ class _JobEditorState extends State<JobEditor> {
       'endereco': _normalizedLocation(_value('endereco')),
       'publicada_em': isoDate(_published),
       'encerra_em': isoDate(_closes),
+      if (widget.job == null || _applied != widget.job!.applied)
+        'candidatado_em': isoDate(_applied),
       'modalidade': nonEmpty(_mode),
       'descricao': _value('descricao'),
       'requisitos': _fields['requisitos']!.text
@@ -555,6 +680,7 @@ class _JobEditorState extends State<JobEditor> {
       }
       _published = null;
       _closes = null;
+      _applied = null;
       _mode = '';
       _entry++;
     });
@@ -693,6 +819,11 @@ class _JobEditorState extends State<JobEditor> {
         value: _closes,
         onChanged: (date) => setState(() => _closes = date),
       ),
+      DateInput(
+        label: 'Data da candidatura',
+        value: _applied,
+        onChanged: (date) => setState(() => _applied = date),
+      ),
       _text('descricao', 'Descrição', 12000, required: true, lines: 3),
       _text(
         'requisitos',
@@ -767,8 +898,10 @@ class _FiltersEditorState extends State<_FiltersEditor> {
   );
   late String _mode = widget.filters['modalidade'] ?? '';
   late String _open = widget.filters['aberta'] ?? '';
+  late String _applied = widget.filters['candidatada'] ?? '';
   late final _dates = <String, DateTime?>{
-    for (final key in _dateLabels.keys) key: parseDate(widget.filters[key]),
+    for (final key in [..._dateLabels.keys, ..._applicationDates.keys])
+      key: parseDate(widget.filters[key]),
   };
 
   static const _dateLabels = {
@@ -776,6 +909,10 @@ class _FiltersEditorState extends State<_FiltersEditor> {
     'publicada_ate': 'Publicada até',
     'encerra_desde': 'Encerra a partir de',
     'encerra_ate': 'Encerra até',
+  };
+  static const _applicationDates = {
+    'candidatado_desde': 'Candidatura a partir de',
+    'candidatado_ate': 'Candidatura até',
   };
 
   @override
@@ -798,16 +935,29 @@ class _FiltersEditorState extends State<_FiltersEditor> {
       _dates['encerra_ate'],
       'Confira o intervalo de encerramento.',
     );
+    validatePeriod(
+      _dates['candidatado_desde'],
+      _dates['candidatado_ate'],
+      'Confira o intervalo de candidatura.',
+    );
     widget.onApply({
       'origem': ?nonEmpty(_source.text),
       'endereco': ?_normalizedLocation(nonEmpty(_address.text)),
       if (_mode.isNotEmpty) 'modalidade': _mode,
       if (_open.isNotEmpty) 'aberta': _open,
+      if (_applied.isNotEmpty) 'candidatada': _applied,
       'compatibilidade_minima': ?nonEmpty(_fit.text),
       'chance_entrevista_minima': ?nonEmpty(_interview.text),
       for (final entry in _dates.entries) entry.key: ?isoDate(entry.value),
     });
   }
+
+  Widget _date(MapEntry<String, String> entry) => DateInput(
+    key: ValueKey(entry.key),
+    label: entry.value,
+    value: _dates[entry.key],
+    onChanged: (date) => setState(() => _dates[entry.key] = date),
+  );
 
   @override
   Widget build(BuildContext context) => EditorPage(
@@ -840,6 +990,26 @@ class _FiltersEditorState extends State<_FiltersEditor> {
         ],
         onChanged: (value) => _open = value ?? '',
       ),
+      DropdownButtonFormField<String>(
+        initialValue: _applied,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Candidatura'),
+        items: const [
+          DropdownMenuItem(value: '', child: Text('Todas')),
+          DropdownMenuItem(value: 'true', child: Text('Com candidatura')),
+          DropdownMenuItem(value: 'false', child: Text('Sem candidatura')),
+        ],
+        onChanged: (value) => setState(() {
+          _applied = value ?? '';
+          if (_applied == 'false') {
+            for (final key in _applicationDates.keys) {
+              _dates[key] = null;
+            }
+          }
+        }),
+      ),
+      if (_applied != 'false')
+        for (final entry in _applicationDates.entries) _date(entry),
       InputField(
         label: 'Compatibilidade mínima',
         controller: _fit,
@@ -852,13 +1022,7 @@ class _FiltersEditorState extends State<_FiltersEditor> {
         keyboard: TextInputType.number,
         validator: _validateScore,
       ),
-      for (final entry in _dateLabels.entries)
-        DateInput(
-          key: ValueKey(entry.key),
-          label: entry.value,
-          value: _dates[entry.key],
-          onChanged: (date) => setState(() => _dates[entry.key] = date),
-        ),
+      for (final entry in _dateLabels.entries) _date(entry),
     ],
   );
 }

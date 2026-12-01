@@ -124,3 +124,25 @@ class BrandMark extends StatelessWidget {
     ),
   );
 }
+
+class ThemeToggleButton extends StatelessWidget {
+  const ThemeToggleButton({
+    super.key,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final VoidCallback onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconButton(
+      style: IconButton.styleFrom(foregroundColor: foregroundColor),
+      onPressed: onPressed,
+      tooltip: dark ? 'Ativar tema claro' : 'Ativar tema escuro',
+      icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+    );
+  }
+}

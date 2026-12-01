@@ -27,8 +27,18 @@ class CandidateApi {
     parse,
   );
 
-  Future<ApiPage<Job>> jobs(int page, Map<String, String> filters) =>
-      _page(jobsPath, page, Job.fromJson, filters);
+  Future<ApiPage<Job>> jobs(
+    int page,
+    Map<String, String> filters, {
+    JobOrder? order,
+  }) => _page(jobsPath, page, Job.fromJson, {
+    ...filters,
+    if (order != null) 'ordem': order.code,
+  });
+
+  Future<JobSummary> jobSummary() async => JobSummary.fromJson(
+    await session.json('GET', '$jobsPath/resumo') as Json,
+  );
 
   Future<Job> job(String id) async =>
       Job.fromJson(await session.json('GET', '$jobsPath/$id') as Json);
